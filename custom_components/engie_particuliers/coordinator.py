@@ -14,7 +14,15 @@ from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import EngieApiClient, EngieApiError, EngieAuthError, EngieConnectionError
-from .const import CONF_REFRESH_TOKEN, DEFAULT_SCAN_INTERVAL, DOMAIN
+from .const import (
+    CONF_ENERGIES,
+    CONF_REFRESH_TOKEN,
+    DEFAULT_ENERGIES,
+    DEFAULT_SCAN_INTERVAL,
+    DOMAIN,
+    ENERGY_ELEC,
+    ENERGY_GAZ,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -49,16 +57,17 @@ def _as_float(value: Any) -> float | None:
         return None
 
 
-def _select_contract(info_users: Any) -> tuple[str, str, str, str] | None:
-    """Choisit (refBP, numeroCC, idPersonne, codePostal) dans getInfoUsers.
+def _select_contract(info_users: Any, energy: str) -> tuple[str, str, str, str] | None:
+    """Choisit (refBP, numeroCC, idPersonne, codePostal) pour une énergie.
 
     Structure (InfoUserRemote de l'app) :
     {"infosUsers": [{"refBP", "idPersonne", "listeCC": [{"numeroCC",
-    "adresse": {"cp"}, "etat", "listeContrat": [{"typeEnergie", ...}]}]}]}
-    On privilégie un compte contrat avec un contrat d'électricité.
+    "adresse": {"cp"}, "datefin", "listeContrat": [{"typeEnergie": "ELEC"|"GAZ"}]}]}]}
+    Renvoie None si aucun compte contrat ne porte un contrat de cette énergie.
     """
     if not isinstance(info_users, dict):
         return None
+    wanted = "ELEC" if energy == ENERGY_ELEC else "GAZ"
     candidates: list[tuple[int, tuple[str, str, str, str]]] = []
     for bp in info_users.get("infosUsers") or []:
         for cc in bp.get("listeCC") or []:
@@ -67,9 +76,9 @@ def _select_contract(info_users: Any) -> tuple[str, str, str, str] | None:
             energies = {
                 str(c.get("typeEnergie", "")).upper() for c in cc.get("listeContrat") or []
             }
-            score = 2 if any(e.startswith("ELEC") for e in energies) else 0
-            if cc.get("datefin") in (None, "", "9999-12-31"):
-                score += 1
+            if not any(e.startswith(wanted) for e in energies):
+                continue
+            score = 1 if cc.get("datefin") in (None, "", "9999-12-31") else 0
             candidates.append(
                 (
                     score,
@@ -87,11 +96,11 @@ def _select_contract(info_users: Any) -> tuple[str, str, str, str] | None:
     return candidates[0][1]
 
 
-def _last_month(histo: Any) -> dict[str, Any] | None:
-    """Dernier mois réel (non prévisionnel) de historiquesElec."""
+def _last_month(histo: Any, key: str) -> dict[str, Any] | None:
+    """Dernier mois réel (non prévisionnel) de historiquesElec / historiquesGaz."""
     if not isinstance(histo, dict):
         return None
-    rows = [r for r in histo.get("historiquesElec") or [] if _as_float(r.get("conso"))]
+    rows = [r for r in histo.get(key) or [] if _as_float(r.get("conso"))]
     if not rows:
         return None
     rows.sort(key=lambda r: str(r.get("dateDebut") or r.get("valeurDate") or ""))
@@ -140,6 +149,10 @@ class EngieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except EngieAuthError as err:
             raise UpdateFailed(f"Accès refusé par l'API Engie: {err}") from err
 
+    @property
+    def energies(self) -> list[str]:
+        return list(self.entry.options.get(CONF_ENERGIES, DEFAULT_ENERGIES))
+
     async def _fetch(self) -> dict[str, Any]:
         try:
             info_users = await self.client.get_info_users()
@@ -147,26 +160,47 @@ class EngieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise UpdateFailed(f"getInfoUsers: {err}") from err
 
         data: dict[str, Any] = {}
-        selected = _select_contract(info_users)
-        if selected is None:
-            _LOGGER.warning("Aucun compte contrat trouvé dans getInfoUsers: %s", str(info_users)[:500])
-            return data
-        ref_bp, compte_contrat, id_personne, code_postal = selected
-        self.client.select_contract(ref_bp, compte_contrat, id_personne)
+        for energy in self.energies:
+            selected = _select_contract(info_users, energy)
+            if selected is None:
+                _LOGGER.info("Aucun contrat %s trouvé sur ce compte Engie", energy)
+                continue
+            data.update(await self._fetch_energy(energy, *selected))
+        return data
 
-        # Prix du kWh du contrat (calculateur de conso de l'app)
-        if id_personne:
+    async def _fetch_energy(
+        self,
+        energy: str,
+        ref_bp: str,
+        compte_contrat: str,
+        id_personne: str,
+        code_postal: str,
+    ) -> dict[str, Any]:
+        """Prix, abonnement et conso du dernier mois pour une énergie.
+
+        Clés renvoyées : "<energie>_prix_kwh", "<energie>_abonnement",
+        "<energie>_conso", "<energie>_cout", "<energie>_mois".
+        """
+        self.client.select_contract(ref_bp, compte_contrat, id_personne)
+        out: dict[str, Any] = {}
+
+        # Prix du kWh électrique : calculateur de conso de l'app.
+        if energy == ENERGY_ELEC and id_personne:
             try:
                 eco = await self.client.get_eco_gestes(ref_bp, compte_contrat, id_personne)
-                data["prix_kwh"] = _as_float(_deep_find(eco, ("prixKwh",)))
+                out["elec_prix_kwh"] = _as_float(_deep_find(eco, ("prixKwh",)))
             except EngieApiError as err:
                 _LOGGER.debug("ecoGestesDynamiques a échoué: %s", err)
 
-        # Conso électrique mensuelle (sur ~13 mois)
         end = datetime.now()
         start = end - timedelta(days=400)
+        fetch = (
+            self.client.get_histo_elec_mois
+            if energy == ENERGY_ELEC
+            else self.client.get_histo_gaz_mois
+        )
         try:
-            histo = await self.client.get_histo_elec_mois(
+            histo = await fetch(
                 ref_bp,
                 compte_contrat,
                 code_postal,
@@ -174,21 +208,21 @@ class EngieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 int(end.timestamp() * 1000),
             )
         except EngieApiError as err:
-            _LOGGER.warning("histoElecMois a échoué: %s", err)
-            return data
+            _LOGGER.warning("Historique %s a échoué: %s", energy, err)
+            return out
 
-        last = _last_month(histo)
-        if last:
-            conso = _as_float(last.get("conso"))
-            conso_euro = _as_float(last.get("consoEuroTTC"))
-            data["mois"] = last.get("dateDebut") or last.get("valeurDate")
-            data["conso_elec_dernier_mois"] = conso
-            data["cout_elec_dernier_mois"] = _as_float(
-                last.get("totalPrixTTC")
-            ) or conso_euro
-            data["abonnement"] = _as_float(last.get("abonnementTTC"))
-            if data.get("prix_kwh") is None and conso and conso_euro:
-                data["prix_kwh"] = round(conso_euro / conso, 5)
-        else:
-            _LOGGER.warning("histoElecMois sans données exploitables: %s", str(histo)[:500])
-        return data
+        key = "historiquesElec" if energy == ENERGY_ELEC else "historiquesGaz"
+        last = _last_month(histo, key)
+        if not last:
+            _LOGGER.warning("Historique %s sans données exploitables: %s", energy, str(histo)[:500])
+            return out
+        conso = _as_float(last.get("conso"))
+        conso_euro = _as_float(last.get("consoEuroTTC"))
+        out[f"{energy}_mois"] = last.get("dateDebut") or last.get("valeurDate")
+        out[f"{energy}_conso"] = conso
+        out[f"{energy}_cout"] = _as_float(last.get("totalPrixTTC")) or conso_euro
+        out[f"{energy}_abonnement"] = _as_float(last.get("abonnementTTC"))
+        if out.get(f"{energy}_prix_kwh") is None and conso and conso_euro:
+            # Prix moyen TTC du kWh sur le dernier mois facturé.
+            out[f"{energy}_prix_kwh"] = round(conso_euro / conso, 5)
+        return out

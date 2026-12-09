@@ -13,7 +13,14 @@ from typing import Any
 import aiohttp
 import voluptuous as vol
 
-from homeassistant.config_entries import SOURCE_REAUTH, ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import (
+    SOURCE_REAUTH,
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlow,
+)
+from homeassistant.core import callback
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 
@@ -34,7 +41,14 @@ from .auth import (
     async_send_code,
     async_verify_mfa,
 )
-from .const import CONF_REFRESH_TOKEN, DOMAIN
+from .const import (
+    CONF_ENERGIES,
+    CONF_REFRESH_TOKEN,
+    DEFAULT_ENERGIES,
+    DOMAIN,
+    ENERGY_ELEC,
+    ENERGY_GAZ,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -42,6 +56,18 @@ LOGIN_SCHEMA = vol.Schema(
     {vol.Required(CONF_EMAIL): str, vol.Required(CONF_PASSWORD): str}
 )
 CODE_SCHEMA = vol.Schema({vol.Required("code"): str})
+
+ENERGIES_SELECTOR = SelectSelector(
+    SelectSelectorConfig(
+        options=[ENERGY_ELEC, ENERGY_GAZ],
+        multiple=True,
+        mode=SelectSelectorMode.LIST,
+        translation_key="energies",
+    )
+)
+USER_SCHEMA = LOGIN_SCHEMA.extend(
+    {vol.Required(CONF_ENERGIES, default=DEFAULT_ENERGIES): ENERGIES_SELECTOR}
+)
 
 
 class EngieConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -56,6 +82,12 @@ class EngieConfigFlow(ConfigFlow, domain=DOMAIN):
         self._state_token: str | None = None
         self._factors: list[MfaFactor] = []
         self._destination: str | None = None
+        self._energies: list[str] = list(DEFAULT_ENERGIES)
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        return EngieOptionsFlow()
 
     def _login_session(self) -> aiohttp.ClientSession:
         # Session dédiée avec son propre cookie jar (redirections Okta).
@@ -70,6 +102,11 @@ class EngieConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         if user_input is not None:
             self._email = user_input[CONF_EMAIL].strip()
+            if CONF_ENERGIES in user_input:
+                self._energies = list(user_input[CONF_ENERGIES])
+            if not self._energies:
+                errors["base"] = "no_energy"
+        if user_input is not None and not errors:
             try:
                 session_token = await async_authn(
                     self._login_session(), self._email, user_input[CONF_PASSWORD]
@@ -87,12 +124,12 @@ class EngieConfigFlow(ConfigFlow, domain=DOMAIN):
                 _LOGGER.warning("Connexion Engie refusée: %s", err)
                 errors["base"] = _error_key(err)
 
+        reauth = self.source == SOURCE_REAUTH
         return self.async_show_form(
-            step_id="user"
-            if self.source != SOURCE_REAUTH
-            else "reauth_confirm",
+            step_id="reauth_confirm" if reauth else "user",
             data_schema=self.add_suggested_values_to_schema(
-                LOGIN_SCHEMA, {CONF_EMAIL: self._email or ""}
+                LOGIN_SCHEMA if reauth else USER_SCHEMA,
+                {CONF_EMAIL: self._email or "", CONF_ENERGIES: self._energies},
             ),
             errors=errors,
         )
@@ -193,7 +230,32 @@ class EngieConfigFlow(ConfigFlow, domain=DOMAIN):
                 self._get_reauth_entry(), data=data
             )
         self._abort_if_unique_id_configured()
-        return self.async_create_entry(title=self._email or "Engie", data=data)
+        return self.async_create_entry(
+            title=self._email or "Engie",
+            data=data,
+            options={CONF_ENERGIES: self._energies},
+        )
+
+
+class EngieOptionsFlow(OptionsFlow):
+    """Choix des énergies suivies (électricité et/ou gaz)."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if user_input.get(CONF_ENERGIES):
+                return self.async_create_entry(data=user_input)
+            errors["base"] = "no_energy"
+        current = self.config_entry.options.get(CONF_ENERGIES, DEFAULT_ENERGIES)
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(
+                {vol.Required(CONF_ENERGIES, default=current): ENERGIES_SELECTOR}
+            ),
+            errors=errors,
+        )
 
 
 def _error_key(err: EngieAuthError) -> str:

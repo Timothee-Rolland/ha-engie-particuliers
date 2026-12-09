@@ -6,7 +6,8 @@
         "description": "Use your Engie customer account credentials (same as the app). The password is not stored.",
         "data": {
           "email": "Email",
-          "password": "Password"
+          "password": "Password",
+          "energies": "Energies to track"
         }
       },
       "reauth_confirm": {
@@ -37,7 +38,8 @@
       "invalid_code": "Wrong or expired code.",
       "locked_out": "Account locked after too many attempts. Try again later.",
       "cannot_connect": "Cannot reach Engie.",
-      "unknown": "Unexpected error, see logs."
+      "unknown": "Unexpected error, see logs.",
+      "no_energy": "Select at least one energy."
     },
     "abort": {
       "already_configured": "This Engie account is already configured.",
@@ -48,16 +50,50 @@
   "entity": {
     "sensor": {
       "prix_kwh": {
-        "name": "Price per kWh"
+        "name": "Electricity price per kWh"
       },
       "abonnement": {
-        "name": "Subscription (last month)"
+        "name": "Electricity subscription (last month)"
       },
       "conso_elec_dernier_mois": {
         "name": "Electricity consumption (last month)"
       },
       "cout_elec_dernier_mois": {
         "name": "Electricity cost (last month)"
+      },
+      "prix_kwh_gaz": {
+        "name": "Gas price per kWh"
+      },
+      "abonnement_gaz": {
+        "name": "Gas subscription (last month)"
+      },
+      "conso_gaz_dernier_mois": {
+        "name": "Gas consumption (last month)"
+      },
+      "cout_gaz_dernier_mois": {
+        "name": "Gas cost (last month)"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Tracked energies",
+        "description": "Choose which Engie contracts to expose in Home Assistant.",
+        "data": {
+          "energies": "Energies to track"
+        }
+      }
+    },
+    "error": {
+      "no_energy": "Select at least one energy."
+    }
+  },
+  "selector": {
+    "energies": {
+      "options": {
+        "elec": "Electricity",
+        "gaz": "Gas"
       }
     }
   }

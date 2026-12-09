@@ -18,7 +18,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import EngieConfigEntry
-from .const import DOMAIN
+from .const import DOMAIN, ENERGY_ELEC, ENERGY_GAZ
 from .coordinator import EngieCoordinator
 
 
@@ -26,42 +26,59 @@ from .coordinator import EngieCoordinator
 class EngieSensorDescription(SensorEntityDescription):
     """Décrit un capteur Engie."""
 
+    energy: str
     value_fn: Callable[[dict[str, Any]], Any]
 
 
+def _descriptions(energy: str, suffix: str, conso_key: str, cout_key: str):
+    """Les 4 capteurs d'une énergie (prix, abonnement, conso, coût).
+
+    Les clés de l'électricité gardent leurs noms d'origine (unique_id stables).
+    """
+    return (
+        EngieSensorDescription(
+            key=f"prix_kwh{suffix}",
+            translation_key=f"prix_kwh{suffix}",
+            energy=energy,
+            native_unit_of_measurement="EUR/kWh",
+            icon="mdi:cash",
+            suggested_display_precision=5,
+            value_fn=lambda d: d.get(f"{energy}_prix_kwh"),
+        ),
+        EngieSensorDescription(
+            key=f"abonnement{suffix}",
+            translation_key=f"abonnement{suffix}",
+            energy=energy,
+            native_unit_of_measurement="EUR",
+            device_class=SensorDeviceClass.MONETARY,
+            icon="mdi:calendar-clock",
+            suggested_display_precision=2,
+            value_fn=lambda d: d.get(f"{energy}_abonnement"),
+        ),
+        EngieSensorDescription(
+            key=conso_key,
+            translation_key=conso_key,
+            energy=energy,
+            native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+            device_class=SensorDeviceClass.ENERGY,
+            state_class=SensorStateClass.TOTAL,
+            value_fn=lambda d: d.get(f"{energy}_conso"),
+        ),
+        EngieSensorDescription(
+            key=cout_key,
+            translation_key=cout_key,
+            energy=energy,
+            native_unit_of_measurement="EUR",
+            device_class=SensorDeviceClass.MONETARY,
+            suggested_display_precision=2,
+            value_fn=lambda d: d.get(f"{energy}_cout"),
+        ),
+    )
+
+
 SENSORS: tuple[EngieSensorDescription, ...] = (
-    EngieSensorDescription(
-        key="prix_kwh",
-        translation_key="prix_kwh",
-        native_unit_of_measurement="€/kWh",
-        icon="mdi:cash",
-        suggested_display_precision=5,
-        value_fn=lambda d: d.get("prix_kwh"),
-    ),
-    EngieSensorDescription(
-        key="abonnement",
-        translation_key="abonnement",
-        native_unit_of_measurement="€",
-        icon="mdi:calendar-clock",
-        suggested_display_precision=2,
-        value_fn=lambda d: d.get("abonnement"),
-    ),
-    EngieSensorDescription(
-        key="conso_elec_dernier_mois",
-        translation_key="conso_elec_dernier_mois",
-        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
-        device_class=SensorDeviceClass.ENERGY,
-        state_class=SensorStateClass.TOTAL,
-        value_fn=lambda d: d.get("conso_elec_dernier_mois"),
-    ),
-    EngieSensorDescription(
-        key="cout_elec_dernier_mois",
-        translation_key="cout_elec_dernier_mois",
-        native_unit_of_measurement="€",
-        icon="mdi:cash",
-        suggested_display_precision=2,
-        value_fn=lambda d: d.get("cout_elec_dernier_mois"),
-    ),
+    *_descriptions(ENERGY_ELEC, "", "conso_elec_dernier_mois", "cout_elec_dernier_mois"),
+    *_descriptions(ENERGY_GAZ, "_gaz", "conso_gaz_dernier_mois", "cout_gaz_dernier_mois"),
 )
 
 
@@ -73,7 +90,9 @@ async def async_setup_entry(
     """Met en place les capteurs."""
     coordinator = entry.runtime_data
     async_add_entities(
-        EngieSensor(coordinator, entry, description) for description in SENSORS
+        EngieSensor(coordinator, entry, description)
+        for description in SENSORS
+        if description.energy in coordinator.energies
     )
 
 

@@ -48,6 +48,11 @@ EP_ECO_GESTES = "/dvmobile-ws/api/private/maConso/v2/ecoGestesDynamiques"
 
 # --- Config entry -----------------------------------------------------------
 CONF_REFRESH_TOKEN = "refresh_token"
+# Énergies suivies (options de l'entrée) : "elec" et/ou "gaz".
+CONF_ENERGIES = "energies"
+ENERGY_ELEC = "elec"
+ENERGY_GAZ = "gaz"
+DEFAULT_ENERGIES = [ENERGY_ELEC, ENERGY_GAZ]
 
 # Les prix/abonnement bougent rarement : une fois par jour suffit.
 DEFAULT_SCAN_INTERVAL = timedelta(hours=12)

@@ -11,10 +11,13 @@ l'API mobile officielle de l'application Engie.
 
 ## Ce que ça expose
 
-- `sensor.prix_du_kwh` — prix du kWh (TTC) de votre offre
-- `sensor.abonnement_dernier_mois` — abonnement TTC facturé sur le dernier mois
-- `sensor.consommation_electrique_dernier_mois` (kWh)
-- `sensor.cout_electricite_dernier_mois` (€)
+Pour chaque énergie choisie (**électricité** et/ou **gaz**, au moment de la
+configuration ou ensuite via **Configurer** sur l'intégration) :
+
+- prix du kWh TTC (électricité : prix du contrat ; gaz : prix moyen du dernier mois facturé)
+- abonnement TTC du dernier mois
+- consommation du dernier mois (kWh)
+- coût TTC du dernier mois (€)
 
 Le prix peut ensuite servir dans le **tableau de bord Énergie** de HA.
 
