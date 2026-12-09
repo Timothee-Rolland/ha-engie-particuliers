@@ -280,8 +280,6 @@ class EngieApiClient:
         """Calculateur de conso : contient prixKwh (prix du kWh du contrat)."""
         return await self._get(
             EP_ECO_GESTES,
-    EP_ESTIMATION_ELEC,
-    EP_ESTIMATION_GAZ,
             {"refBP": ref_bp, "compteContrat": compte_contrat, "idPersonne": id_personne},
         )
 
