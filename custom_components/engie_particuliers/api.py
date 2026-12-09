@@ -21,6 +21,8 @@ from .const import (
     DEMANDEUR,
     EP_CREATION_COOKIE,
     EP_ECO_GESTES,
+    EP_ESTIMATION_ELEC,
+    EP_ESTIMATION_GAZ,
     EP_HISTO_ELEC_MOIS,
     EP_HISTO_GAZ_MOIS,
     EP_INFO_CONTRATS,
@@ -269,10 +271,17 @@ class EngieApiClient:
         except (aiohttp.ClientError, TimeoutError) as err:
             raise EngieConnectionError(f"Erreur réseau {path}: {err}") from err
 
+    async def get_estimation(self, energy: str, ref_bp: str, compte_contrat: str) -> Any:
+        """Estimation du mois : prixKwh par cadran (BASE / HP / HC) ou gaz."""
+        path = EP_ESTIMATION_ELEC if energy == "elec" else EP_ESTIMATION_GAZ
+        return await self._get(path, {"refBP": ref_bp, "compteContrat": compte_contrat})
+
     async def get_eco_gestes(self, ref_bp: str, compte_contrat: str, id_personne: str) -> Any:
         """Calculateur de conso : contient prixKwh (prix du kWh du contrat)."""
         return await self._get(
             EP_ECO_GESTES,
+    EP_ESTIMATION_ELEC,
+    EP_ESTIMATION_GAZ,
             {"refBP": ref_bp, "compteContrat": compte_contrat, "idPersonne": id_personne},
         )
 

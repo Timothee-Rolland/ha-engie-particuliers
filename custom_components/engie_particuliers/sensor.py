@@ -123,6 +123,13 @@ class EngieSensor(CoordinatorEntity[EngieCoordinator], SensorEntity):
         return self.entity_description.value_fn(self.coordinator.data)
 
     @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        # Détail des sources de prix (vérification du prix TTC).
+        if self.entity_description.key.startswith("prix_kwh"):
+            return self.coordinator.data.get(f"{self.entity_description.energy}_details")
+        return None
+
+    @property
     def available(self) -> bool:
         return (
             super().available

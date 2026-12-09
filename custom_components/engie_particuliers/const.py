@@ -44,6 +44,8 @@ EP_HISTO_ELEC_JOURS = "/dvmobile-ws/api/private/maConso/v3/histoElecJours"
 EP_HISTO_GAZ_JOURS = "/dvmobile-ws/api/private/maConso/v3/histoGazJours"
 EP_SOLDE_A_PAYER = "/dvmobile-ws/api/private/facture/soldeApayerV2"
 EP_CREATION_COOKIE = "/digital-common-ws/api-management/creation-cookie"
+EP_ESTIMATION_ELEC = "/dvmobile-ws/api/private/maConso/v2/estimationConsoElecMois"
+EP_ESTIMATION_GAZ = "/dvmobile-ws/api/private/maConso/v2/estimationConsoGazMois"
 EP_ECO_GESTES = "/dvmobile-ws/api/private/maConso/v2/ecoGestesDynamiques"
 
 # --- Config entry -----------------------------------------------------------

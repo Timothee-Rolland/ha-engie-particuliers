@@ -107,6 +107,23 @@ def _last_month(histo: Any, key: str) -> dict[str, Any] | None:
     return rows[-1]
 
 
+def _strip_estimation(est: Any) -> Any:
+    """Garde seulement les champs de prix de l'estimation (pas d'index compteur)."""
+    if not isinstance(est, dict):
+        return None
+    if "cadrans" in est:
+        cadrans = {}
+        for item in est.get("cadrans") or []:
+            for name, cadran in (item or {}).items():
+                if isinstance(cadran, dict):
+                    cadrans[name] = {
+                        "prixKwh": cadran.get("prixKwh"),
+                        "prixMois": cadran.get("prixMois"),
+                    }
+        return {"typeCadrans": est.get("typeCadrans"), "cadrans": cadrans}
+    return {"prixKwh": est.get("prixKwh"), "prixMois": est.get("prixMois")}
+
+
 class EngieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Récupère et met en forme les données Engie."""
 
@@ -183,12 +200,22 @@ class EngieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """
         self.client.select_contract(ref_bp, compte_contrat, id_personne)
         out: dict[str, Any] = {}
+        details: dict[str, Any] = {}
+        out[f"{energy}_details"] = details
+
+        # Prix du kWh par cadran (estimation du mois en cours).
+        try:
+            est = await self.client.get_estimation(energy, ref_bp, compte_contrat)
+            details["estimation"] = _strip_estimation(est)
+        except EngieApiError as err:
+            details["estimation_erreur"] = str(err)[:200]
 
         # Prix du kWh électrique : calculateur de conso de l'app.
         if energy == ENERGY_ELEC and id_personne:
             try:
                 eco = await self.client.get_eco_gestes(ref_bp, compte_contrat, id_personne)
                 out["elec_prix_kwh"] = _as_float(_deep_find(eco, ("prixKwh",)))
+                details["ecogestes_prix_kwh"] = out["elec_prix_kwh"]
             except EngieApiError as err:
                 _LOGGER.debug("ecoGestesDynamiques a échoué: %s", err)
 
@@ -216,6 +243,16 @@ class EngieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if not last:
             _LOGGER.warning("Historique %s sans données exploitables: %s", energy, str(histo)[:500])
             return out
+        details["mois"] = [
+            {
+                k: r.get(k)
+                for k in (
+                    "dateDebut", "dateFin", "conso", "consoEuroHT", "consoEuroTTC",
+                    "abonnementHT", "abonnementTTC", "totalPrixHT", "totalPrixTTC",
+                )
+            }
+            for r in (histo.get(key) or [])[-4:]
+        ]
         conso = _as_float(last.get("conso"))
         conso_euro = _as_float(last.get("consoEuroTTC"))
         out[f"{energy}_mois"] = last.get("dateDebut") or last.get("valeurDate")
