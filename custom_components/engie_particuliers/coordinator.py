@@ -96,15 +96,27 @@ def _select_contract(info_users: Any, energy: str) -> tuple[str, str, str, str] 
     return candidates[0][1]
 
 
-def _last_month(histo: Any, key: str) -> dict[str, Any] | None:
-    """Dernier mois réel (non prévisionnel) de historiquesElec / historiquesGaz."""
+def _rows_desc(histo: Any, key: str) -> list[dict[str, Any]]:
+    """Lignes mensuelles avec conso, de la plus récente à la plus ancienne."""
     if not isinstance(histo, dict):
-        return None
+        return []
     rows = [r for r in histo.get(key) or [] if _as_float(r.get("conso"))]
-    if not rows:
-        return None
-    rows.sort(key=lambda r: str(r.get("dateDebut") or r.get("valeurDate") or ""))
-    return rows[-1]
+    rows.sort(key=lambda r: str(r.get("dateDebut") or r.get("valeurDate") or ""), reverse=True)
+    return rows
+
+
+def _last_month(histo: Any, key: str) -> dict[str, Any] | None:
+    """Dernier mois TERMINÉ (le mois en cours, partiel, est ignoré).
+
+    Les dates sont au format ISO "2026-02-28T00:00:00Z" ; dateFin du mois en
+    cours est soit future, soit absente.
+    """
+    today = datetime.now().strftime("%Y-%m-%d")
+    for row in _rows_desc(histo, key):
+        fin = str(row.get("dateFin") or "")[:10]
+        if fin and fin < today:
+            return row
+    return None
 
 
 def _strip_estimation(est: Any) -> Any:
@@ -203,19 +215,12 @@ class EngieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         details: dict[str, Any] = {}
         out[f"{energy}_details"] = details
 
-        # Prix du kWh par cadran (estimation du mois en cours).
-        try:
-            est = await self.client.get_estimation(energy, ref_bp, compte_contrat)
-            details["estimation"] = _strip_estimation(est)
-        except EngieApiError as err:
-            details["estimation_erreur"] = str(err)[:200]
-
         # Prix du kWh électrique : calculateur de conso de l'app.
         if energy == ENERGY_ELEC and id_personne:
             try:
                 eco = await self.client.get_eco_gestes(ref_bp, compte_contrat, id_personne)
-                out["elec_prix_kwh"] = _as_float(_deep_find(eco, ("prixKwh",)))
-                details["ecogestes_prix_kwh"] = out["elec_prix_kwh"]
+                # Ce prix est hors taxes (comparé aux factures) : simple info.
+                details["prix_kwh_ht_contrat"] = _as_float(_deep_find(eco, ("prixKwh",)))
             except EngieApiError as err:
                 _LOGGER.debug("ecoGestesDynamiques a échoué: %s", err)
 
@@ -251,7 +256,7 @@ class EngieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     "abonnementHT", "abonnementTTC", "totalPrixHT", "totalPrixTTC",
                 )
             }
-            for r in (histo.get(key) or [])[-4:]
+            for r in _rows_desc(histo, key)[:4]
         ]
         conso = _as_float(last.get("conso"))
         conso_euro = _as_float(last.get("consoEuroTTC"))
@@ -259,7 +264,7 @@ class EngieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         out[f"{energy}_conso"] = conso
         out[f"{energy}_cout"] = _as_float(last.get("totalPrixTTC")) or conso_euro
         out[f"{energy}_abonnement"] = _as_float(last.get("abonnementTTC"))
-        if out.get(f"{energy}_prix_kwh") is None and conso and conso_euro:
-            # Prix moyen TTC du kWh sur le dernier mois facturé.
+        if conso and conso_euro:
+            # Prix TTC du kWh (taxes comprises) sur le dernier mois terminé.
             out[f"{energy}_prix_kwh"] = round(conso_euro / conso, 5)
         return out
