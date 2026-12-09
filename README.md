@@ -1,4 +1,11 @@
-# Engie Particuliers pour Home Assistant
+# ENGIE Particuliers pour Home Assistant
+
+_Intégration Home Assistant **non officielle** pour ENGIE Particuliers (France)._
+
+[![hacs_badge](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://github.com/hacs/integration)
+[![GitHub Release](https://img.shields.io/github/release/Timothee-Rolland/ha-engie-particuliers.svg)](https://github.com/Timothee-Rolland/ha-engie-particuliers/releases)
+[![License](https://img.shields.io/github/license/Timothee-Rolland/ha-engie-particuliers.svg)](LICENSE)
+[![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-support-yellow.svg?logo=buy-me-a-coffee)](https://buymeacoffee.com/trolent)
 
 Intégration personnalisée (custom component, compatible HACS) pour les clients
 **Engie Particuliers (France)**. Elle expose dans Home Assistant le **prix du
@@ -68,3 +75,9 @@ personnelles dans ce dépôt.
 ## Licence
 
 MIT — voir [`LICENSE`](LICENSE).
+
+## Soutenir le projet
+
+Si l'intégration vous est utile, vous pouvez m'offrir un café :
+
+[![Buy Me A Coffee](https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png)](https://buymeacoffee.com/trolent)
