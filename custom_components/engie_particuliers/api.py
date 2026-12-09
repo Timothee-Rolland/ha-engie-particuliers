@@ -261,7 +261,7 @@ class EngieApiClient:
                     self._client_id_ok = False
                     await self.ensure_client_id()
                     return await self._get(path, params, _retry=False)
-                if resp.status in (401, 403):
+                if resp.status == 401:
                     raise EngieAuthError(f"GET {path} HTTP {resp.status}: {body[:300]}")
                 if resp.status >= 500:
                     raise EngieConnectionError(f"GET {path} HTTP {resp.status}")
