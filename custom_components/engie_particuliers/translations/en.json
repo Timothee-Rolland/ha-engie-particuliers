@@ -1,0 +1,45 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Engie Particuliers",
+        "menu_options": {
+          "login": "Sign in via browser",
+          "token": "Paste a refresh_token"
+        }
+      },
+      "login": {
+        "title": "Engie sign-in",
+        "description": "1. Open this link in a browser and sign in to your Engie account:\n\n{authorize_url}\n\n2. At the end, the browser tries to open an `engie:/loginCallback?code=...` address (it may show an error, that's expected). Copy that full address from the address bar and paste it below.",
+        "data": {
+          "redirect_url": "Redirect URL (engie:/loginCallback?code=...)"
+        }
+      },
+      "token": {
+        "title": "Sign in with a refresh_token",
+        "description": "Paste a valid Engie refresh_token (for example captured from the app).",
+        "data": {
+          "refresh_token": "refresh_token"
+        }
+      }
+    },
+    "error": {
+      "no_code": "No `code` parameter found in the pasted URL.",
+      "auth_failed": "Authentication failed. Check the link/token and try again."
+    },
+    "abort": {
+      "already_configured": "An Engie account is already configured.",
+      "no_refresh_token": "No refresh_token was obtained."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "prix_kwh": { "name": "Price per kWh" },
+      "prix_kwh_hp": { "name": "Price per kWh (peak)" },
+      "prix_kwh_hc": { "name": "Price per kWh (off-peak)" },
+      "abonnement": { "name": "Subscription" },
+      "conso_elec_dernier_mois": { "name": "Electricity consumption (last month)" },
+      "cout_elec_dernier_mois": { "name": "Electricity cost (last month)" }
+    }
+  }
+}

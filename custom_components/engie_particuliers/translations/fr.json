@@ -1,0 +1,45 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Engie Particuliers",
+        "menu_options": {
+          "login": "Se connecter via le navigateur",
+          "token": "Coller un refresh_token"
+        }
+      },
+      "login": {
+        "title": "Connexion Engie",
+        "description": "1. Ouvrez ce lien dans un navigateur et connectez-vous à votre compte Engie :\n\n{authorize_url}\n\n2. À la fin, le navigateur tente d'ouvrir une adresse `engie:/loginCallback?code=...` (elle peut afficher une erreur, c'est normal). Copiez cette adresse complète depuis la barre d'adresse et collez-la ci-dessous.",
+        "data": {
+          "redirect_url": "URL de redirection (engie:/loginCallback?code=...)"
+        }
+      },
+      "token": {
+        "title": "Connexion par refresh_token",
+        "description": "Collez un refresh_token Engie valide (par exemple capturé depuis l'application).",
+        "data": {
+          "refresh_token": "refresh_token"
+        }
+      }
+    },
+    "error": {
+      "no_code": "Aucun paramètre `code` trouvé dans l'URL collée.",
+      "auth_failed": "Échec de l'authentification. Vérifiez le lien/jeton et réessayez."
+    },
+    "abort": {
+      "already_configured": "Un compte Engie est déjà configuré.",
+      "no_refresh_token": "Aucun refresh_token n'a été obtenu."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "prix_kwh": { "name": "Prix du kWh" },
+      "prix_kwh_hp": { "name": "Prix du kWh (heures pleines)" },
+      "prix_kwh_hc": { "name": "Prix du kWh (heures creuses)" },
+      "abonnement": { "name": "Abonnement" },
+      "conso_elec_dernier_mois": { "name": "Consommation électrique (dernier mois)" },
+      "cout_elec_dernier_mois": { "name": "Coût électricité (dernier mois)" }
+    }
+  }
+}

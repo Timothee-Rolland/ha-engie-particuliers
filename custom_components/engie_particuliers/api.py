@@ -1,0 +1,259 @@
+"""Client API Engie Particuliers.
+
+Implémente le flux OAuth2 Authorization Code + PKCE (Okta via la gateway DGP)
+et les appels de données (service dvmobile-ws), tels que reversés depuis
+l'application Android officielle. Pour un usage personnel.
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import logging
+import secrets
+import uuid
+from typing import Any
+from urllib.parse import urlencode, urlparse, parse_qs
+
+import aiohttp
+
+from .const import (
+    API_BASE_URL,
+    DEMANDEUR,
+    EP_HISTO_ELEC_MOIS,
+    EP_HISTO_GAZ_MOIS,
+    EP_INFO_CONTRATS,
+    EP_INFO_USERS,
+    EP_SOLDE_A_PAYER,
+    OAUTH_AUTHORIZE_URL,
+    OAUTH_CLIENT_ID,
+    OAUTH_REDIRECT_URI,
+    OAUTH_SCOPES,
+    OAUTH_TOKEN_URL,
+    USER_AGENT,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+
+class EngieAuthError(Exception):
+    """Erreur d'authentification (login / refresh)."""
+
+
+class EngieApiError(Exception):
+    """Erreur d'appel API de données."""
+
+
+def generate_pkce() -> tuple[str, str]:
+    """Retourne (code_verifier, code_challenge) pour PKCE S256."""
+    verifier = base64.urlsafe_b64encode(secrets.token_bytes(64)).rstrip(b"=").decode()
+    digest = hashlib.sha256(verifier.encode()).digest()
+    challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
+    return verifier, challenge
+
+
+def build_authorize_url(code_challenge: str, state: str) -> str:
+    """Construit l'URL d'autorisation à ouvrir dans un navigateur."""
+    params = {
+        "client_id": OAUTH_CLIENT_ID,
+        "response_type": "code",
+        "redirect_uri": OAUTH_REDIRECT_URI,
+        "scope": OAUTH_SCOPES,
+        "state": state,
+        "code_challenge": code_challenge,
+        "code_challenge_method": "S256",
+    }
+    return f"{OAUTH_AUTHORIZE_URL}?{urlencode(params)}"
+
+
+def extract_code(redirect_url: str) -> str | None:
+    """Extrait le paramètre `code` d'une URL de callback `engie:/loginCallback?...`."""
+    try:
+        parsed = urlparse(redirect_url.strip())
+        qs = parse_qs(parsed.query)
+        if "code" in qs:
+            return qs["code"][0]
+        # Certaines URL collées peuvent contenir le fragment après '#'
+        if parsed.fragment:
+            fqs = parse_qs(parsed.fragment)
+            if "code" in fqs:
+                return fqs["code"][0]
+    except (ValueError, AttributeError):
+        return None
+    return None
+
+
+class EngieApiClient:
+    """Client authentifié pour l'API mobile Engie Particuliers."""
+
+    def __init__(
+        self,
+        session: aiohttp.ClientSession,
+        refresh_token: str | None = None,
+        access_token: str | None = None,
+    ) -> None:
+        self._session = session
+        self._refresh_token = refresh_token
+        self._access_token = access_token
+
+    @property
+    def refresh_token(self) -> str | None:
+        return self._refresh_token
+
+    # ------------------------------------------------------------------ OAuth
+    async def exchange_code(self, code: str, code_verifier: str) -> dict[str, Any]:
+        """Échange un code d'autorisation contre des jetons (access + refresh)."""
+        data = {
+            "grant_type": "authorization_code",
+            "client_id": OAUTH_CLIENT_ID,
+            "redirect_uri": OAUTH_REDIRECT_URI,
+            "code": code,
+            "code_verifier": code_verifier,
+        }
+        return await self._token_request(data)
+
+    async def refresh(self) -> dict[str, Any]:
+        """Rafraîchit l'access token à partir du refresh token."""
+        if not self._refresh_token:
+            raise EngieAuthError("Aucun refresh_token disponible.")
+        data = {
+            "grant_type": "refresh_token",
+            "client_id": OAUTH_CLIENT_ID,
+            "refresh_token": self._refresh_token,
+            "scope": OAUTH_SCOPES,
+        }
+        return await self._token_request(data)
+
+    async def _token_request(self, data: dict[str, str]) -> dict[str, Any]:
+        headers = {
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Accept": "application/json",
+            "User-Agent": USER_AGENT,
+        }
+        try:
+            async with self._session.post(
+                OAUTH_TOKEN_URL, data=data, headers=headers
+            ) as resp:
+                body = await resp.text()
+                if resp.status != 200:
+                    raise EngieAuthError(f"Token endpoint HTTP {resp.status}: {body[:300]}")
+                payload = await _safe_json(resp, body)
+        except aiohttp.ClientError as err:
+            raise EngieAuthError(f"Erreur réseau token: {err}") from err
+
+        self._access_token = payload.get("access_token")
+        # Okta renvoie parfois un nouveau refresh_token à chaque refresh (rotation).
+        if payload.get("refresh_token"):
+            self._refresh_token = payload["refresh_token"]
+        if not self._access_token:
+            raise EngieAuthError(f"Réponse token sans access_token: {payload}")
+        return payload
+
+    # ------------------------------------------------------------------- Data
+    def _data_headers(self, path: str) -> dict[str, str]:
+        demandeur = DEMANDEUR
+        if "ecare4erl-ws/api/private" in path:
+            demandeur = "ECARE4ERL-ANDROID"
+        elif "digital-common-ws/api-management" in path:
+            demandeur = "PARTICULIERS_ANDROID"
+        return {
+            "Authorization": f"Bearer {self._access_token}",
+            "Content-Type": "application/json",
+            "Accept": "*/*",
+            "User-Agent": USER_AGENT,
+            "X-Correlation-ID": str(uuid.uuid4()),
+            "demandeur": demandeur,
+        }
+
+    async def _get(
+        self, path: str, params: dict[str, Any] | None = None, _retry: bool = True
+    ) -> Any:
+        """GET authentifié avec refresh automatique sur 401."""
+        if not self._access_token:
+            await self.refresh()
+        url = f"{API_BASE_URL}{path}"
+        try:
+            async with self._session.get(
+                url, params=params, headers=self._data_headers(path)
+            ) as resp:
+                body = await resp.text()
+                if resp.status == 401 and _retry:
+                    _LOGGER.debug("401 sur %s, refresh et nouvel essai", path)
+                    await self.refresh()
+                    return await self._get(path, params, _retry=False)
+                if resp.status >= 400:
+                    raise EngieApiError(f"GET {path} HTTP {resp.status}: {body[:300]}")
+                return await _safe_json(resp, body)
+        except aiohttp.ClientError as err:
+            raise EngieApiError(f"Erreur réseau {path}: {err}") from err
+
+    async def get_info_users(self) -> Any:
+        """Infos utilisateur (bootstrap) : contient refBP et compteContrat."""
+        return await self._get(EP_INFO_USERS)
+
+    async def get_info_contrats(self, ref_bp: str, compte_contrat: str) -> Any:
+        """Détail des contrats : prix du kWh, abonnement."""
+        return await self._get(
+            EP_INFO_CONTRATS, {"refBP": ref_bp, "compteContrat": compte_contrat}
+        )
+
+    async def get_histo_elec_mois(
+        self,
+        ref_bp: str,
+        compte_contrat: str,
+        code_postal: str,
+        start_date: int | str,
+        end_date: int | str,
+        communicant: bool = True,
+    ) -> Any:
+        """Historique de consommation électrique mensuelle (+ coût, prix kWh)."""
+        return await self._get(
+            EP_HISTO_ELEC_MOIS,
+            {
+                "communicant": str(communicant).lower(),
+                "refBP": ref_bp,
+                "compteContrat": compte_contrat,
+                "codePostal": code_postal,
+                "startDate": start_date,
+                "endDate": end_date,
+            },
+        )
+
+    async def get_histo_gaz_mois(
+        self,
+        ref_bp: str,
+        compte_contrat: str,
+        code_postal: str,
+        start_date: int | str,
+        end_date: int | str,
+        communicant: bool = True,
+    ) -> Any:
+        """Historique de consommation gaz mensuelle (+ coût, prix kWh)."""
+        return await self._get(
+            EP_HISTO_GAZ_MOIS,
+            {
+                "communicant": str(communicant).lower(),
+                "refBP": ref_bp,
+                "compteContrat": compte_contrat,
+                "codePostal": code_postal,
+                "startDate": start_date,
+                "endDate": end_date,
+            },
+        )
+
+    async def get_solde_a_payer(self, ref_bp: str, compte_contrat: str) -> Any:
+        """Solde à payer."""
+        return await self._get(
+            EP_SOLDE_A_PAYER, {"refBP": ref_bp, "compteContrat": compte_contrat}
+        )
+
+
+async def _safe_json(resp: aiohttp.ClientResponse, body: str) -> Any:
+    try:
+        return await resp.json(content_type=None)
+    except (aiohttp.ContentTypeError, ValueError):
+        import json
+
+        try:
+            return json.loads(body)
+        except ValueError as err:
+            raise EngieApiError(f"Réponse non-JSON: {body[:200]}") from err
