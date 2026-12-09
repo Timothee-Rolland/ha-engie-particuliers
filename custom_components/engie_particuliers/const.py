@@ -18,6 +18,11 @@ OAUTH_AUTHORIZE_URL = "https://api.dgp.engie.fr/oauth/v1/authorize"
 # si l'échange échoue (le user dispose de mitmproxy/Burp).
 OAUTH_TOKEN_URL = "https://api.dgp.engie.fr/oauth/v1/token"
 OAUTH_REDIRECT_URI = "engie:/loginCallback"
+# Le SDK Okta de l'app utilise "discovery_uri" comme issuer : la config OIDC
+# réelle est lue sur {OAUTH_DISCOVERY_BASE}/.well-known/openid-configuration.
+OAUTH_DISCOVERY_BASE = "https://api.dgp.engie.fr/oauth/v1/authorize"
+# Org Okta (Authentication API /api/v1/authn : login e-mail + mot de passe natif).
+OKTA_ORG_URL = "https://identite-prd.engie.fr"
 OAUTH_SCOPES = "openid profile offline_access idb2c apihour:read apihour:write"
 
 # --- API de données ---------------------------------------------------------

@@ -26,6 +26,7 @@ from .const import (
     EP_SOLDE_A_PAYER,
     OAUTH_AUTHORIZE_URL,
     OAUTH_CLIENT_ID,
+    OAUTH_DISCOVERY_BASE,
     OAUTH_REDIRECT_URI,
     OAUTH_SCOPES,
     OAUTH_TOKEN_URL,
@@ -43,6 +44,27 @@ class EngieApiError(Exception):
     """Erreur d'appel API de données."""
 
 
+async def async_discover_endpoints(session: aiohttp.ClientSession) -> tuple[str, str]:
+    """Renvoie (authorize_endpoint, token_endpoint) via la découverte OIDC.
+
+    Le SDK Okta de l'app utilise "discovery_uri" comme issuer. Retombe sur les
+    valeurs par défaut si la découverte échoue.
+    """
+    url = f"{OAUTH_DISCOVERY_BASE}/.well-known/openid-configuration"
+    try:
+        async with session.get(url, headers={"User-Agent": USER_AGENT}) as resp:
+            if resp.status == 200:
+                conf = await resp.json(content_type=None)
+                return (
+                    conf.get("authorization_endpoint", OAUTH_AUTHORIZE_URL),
+                    conf.get("token_endpoint", OAUTH_TOKEN_URL),
+                )
+            _LOGGER.debug("Découverte OIDC HTTP %s, valeurs par défaut", resp.status)
+    except (aiohttp.ClientError, ValueError) as err:
+        _LOGGER.debug("Découverte OIDC impossible (%s), valeurs par défaut", err)
+    return OAUTH_AUTHORIZE_URL, OAUTH_TOKEN_URL
+
+
 def generate_pkce() -> tuple[str, str]:
     """Retourne (code_verifier, code_challenge) pour PKCE S256."""
     verifier = base64.urlsafe_b64encode(secrets.token_bytes(64)).rstrip(b"=").decode()
@@ -51,8 +73,10 @@ def generate_pkce() -> tuple[str, str]:
     return verifier, challenge
 
 
-def build_authorize_url(code_challenge: str, state: str) -> str:
-    """Construit l'URL d'autorisation à ouvrir dans un navigateur."""
+def build_authorize_url(
+    code_challenge: str, state: str, endpoint: str = OAUTH_AUTHORIZE_URL
+) -> str:
+    """Construit l'URL d'autorisation (PKCE S256)."""
     params = {
         "client_id": OAUTH_CLIENT_ID,
         "response_type": "code",
@@ -62,7 +86,7 @@ def build_authorize_url(code_challenge: str, state: str) -> str:
         "code_challenge": code_challenge,
         "code_challenge_method": "S256",
     }
-    return f"{OAUTH_AUTHORIZE_URL}?{urlencode(params)}"
+    return f"{endpoint}?{urlencode(params)}"
 
 
 def extract_code(redirect_url: str) -> str | None:
@@ -94,6 +118,7 @@ class EngieApiClient:
         self._session = session
         self._refresh_token = refresh_token
         self._access_token = access_token
+        self._token_url: str | None = None
 
     @property
     def refresh_token(self) -> str | None:
@@ -129,9 +154,11 @@ class EngieApiClient:
             "Accept": "application/json",
             "User-Agent": USER_AGENT,
         }
+        if self._token_url is None:
+            _, self._token_url = await async_discover_endpoints(self._session)
         try:
             async with self._session.post(
-                OAUTH_TOKEN_URL, data=data, headers=headers
+                self._token_url, data=data, headers=headers
             ) as resp:
                 body = await resp.text()
                 if resp.status != 200:

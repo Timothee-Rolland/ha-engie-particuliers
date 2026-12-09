@@ -25,6 +25,20 @@ L'app utilise le SDK **Okta OIDC** contre la gateway DGP d'Engie.
 Source : `res/raw/config_prod.json`, `presentation/debug/ProdEnvironment`,
 `data/remote/token/TokenRefreshManager`, `data/remote/OktaManager`.
 
+## Connexion native (e-mail + mot de passe)
+
+L'app n'ouvre pas de navigateur pour le login classique : `OktaManager.loginUser`
+utilise le SDK **Okta Authentication** (`AuthenticationClients.builder().setOrgUrl(oktaUrl)`).
+
+1. `POST https://identite-prd.engie.fr/api/v1/authn` `{"username","password"}`
+   → `SUCCESS` + `sessionToken`, ou `MFA_REQUIRED` (facteurs SMS/e-mail) / `MFA_ENROLL` (skip possible).
+2. MFA : `POST <factor.verify>` `{stateToken}` envoie le code, puis `{stateToken, passCode}` → `sessionToken`.
+3. `AuthClient.signIn(sessionToken)` : `GET authorize?…&prompt=none&sessionToken=…` + PKCE,
+   redirections suivies jusqu'à `engie:/loginCallback?code=…`.
+4. Échange du code sur le `token_endpoint` (lu via
+   `https://api.dgp.engie.fr/oauth/v1/authorize/.well-known/openid-configuration`, le SDK utilisant
+   `discovery_uri` comme issuer).
+
 ## API de données — host `https://particuliers.engie.fr`
 
 Base URL prod = `ProdEnvironment` (scheme `https`, host `particuliers.engie.fr`).

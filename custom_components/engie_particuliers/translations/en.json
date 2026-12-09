@@ -2,34 +2,32 @@
   "config": {
     "step": {
       "user": {
-        "title": "Engie Particuliers",
-        "menu_options": {
-          "login": "Sign in via browser",
-          "token": "Paste a refresh_token"
-        }
-      },
-      "login": {
         "title": "Engie sign-in",
-        "description": "1. Open this link in a browser and sign in to your Engie account:\n\n{authorize_url}\n\n2. At the end, the browser tries to open an `engie:/loginCallback?code=...` address (it may show an error, that's expected). Copy that full address from the address bar and paste it below.",
-        "data": {
-          "redirect_url": "Redirect URL (engie:/loginCallback?code=...)"
-        }
+        "description": "Use your Engie customer account credentials (same as the app). The password is not stored.",
+        "data": { "email": "Email", "password": "Password" }
       },
-      "token": {
-        "title": "Sign in with a refresh_token",
-        "description": "Paste a valid Engie refresh_token (for example captured from the app).",
-        "data": {
-          "refresh_token": "refresh_token"
-        }
+      "reauth_confirm": {
+        "title": "Engie re-authentication",
+        "description": "The Engie session expired. Please sign in again.",
+        "data": { "email": "Email", "password": "Password" }
+      },
+      "code": {
+        "title": "Verification code",
+        "description": "Engie just sent a code to {destination}. Enter it below.",
+        "data": { "code": "Code" }
       }
     },
     "error": {
-      "no_code": "No `code` parameter found in the pasted URL.",
-      "auth_failed": "Authentication failed. Check the link/token and try again."
+      "invalid_auth": "Wrong email or password.",
+      "invalid_code": "Wrong or expired code.",
+      "locked_out": "Account locked after too many attempts. Try again later.",
+      "cannot_connect": "Cannot reach Engie.",
+      "unknown": "Unexpected error, see logs."
     },
     "abort": {
-      "already_configured": "An Engie account is already configured.",
-      "no_refresh_token": "No refresh_token was obtained."
+      "already_configured": "This Engie account is already configured.",
+      "reauth_successful": "Re-authentication successful.",
+      "token_failed": "Engie accepted the sign-in but getting the token failed. See logs."
     }
   },
   "entity": {

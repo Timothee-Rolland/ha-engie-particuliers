@@ -7,6 +7,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
@@ -66,7 +67,8 @@ class EngieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         try:
             await self.client.refresh()
         except EngieAuthError as err:
-            raise UpdateFailed(f"Authentification échouée: {err}") from err
+            # refresh_token expiré/révoqué : HA proposera de se reconnecter.
+            raise ConfigEntryAuthFailed(f"Authentification Engie expirée: {err}") from err
 
         # Le refresh_token peut avoir été renouvelé (rotation Okta) : on persiste.
         if self.client.refresh_token and self.client.refresh_token != self.entry.data.get(

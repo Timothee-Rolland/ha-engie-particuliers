@@ -36,20 +36,23 @@ Copiez `custom_components/engie_particuliers/` dans le dossier
 ## Configuration
 
 **Paramètres → Appareils et services → Ajouter une intégration → Engie
-Particuliers.** Deux méthodes :
+Particuliers**, puis saisissez l'**e-mail** et le **mot de passe** de votre
+Espace Client Engie (les mêmes que dans l'application).
 
-1. **Connexion via le navigateur** *(recommandé)* : l'intégration affiche un lien
-   d'autorisation. Ouvrez-le, connectez-vous à Engie, puis le navigateur tente
-   d'ouvrir une adresse `engie:/loginCallback?code=...` (souvent une page
-   d'erreur, c'est normal). Copiez cette adresse complète et collez-la.
-2. **refresh_token** : si vous avez déjà capturé un `refresh_token` (p. ex. avec
-   mitmproxy depuis l'app), collez-le directement.
+Si Engie envoie un **code de vérification** (SMS ou e-mail), l'intégration le
+demande dans une seconde étape.
 
-L'intégration stocke le `refresh_token` et rafraîchit l'accès automatiquement.
+Le mot de passe n'est **pas** conservé : l'intégration garde uniquement le
+`refresh_token` OAuth et rafraîchit l'accès toute seule. Si la session finit
+par expirer, Home Assistant affiche une notification « Reconnexion requise ».
+
+Comment ça marche : même parcours que l'app (API d'authentification Okta
+`/api/v1/authn`, puis autorisation OAuth2 PKCE sans navigateur). Voir
+[`docs/API.md`](docs/API.md).
 
 ## Statut
 
-Première version (`0.1.0`). Le flux d'authentification et les routes sont
+Version `0.2.0` (connexion e-mail + mot de passe). Le flux d'authentification et les routes sont
 confirmés par le reverse de l'app ; **la forme exacte des réponses JSON reste à
 valider** sur un vrai compte (le parsing est volontairement souple et les
 réponses brutes sont accessibles pour ajuster). Retours bienvenus.

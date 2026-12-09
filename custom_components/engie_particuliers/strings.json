@@ -2,34 +2,32 @@
   "config": {
     "step": {
       "user": {
-        "title": "Engie Particuliers",
-        "menu_options": {
-          "login": "Se connecter via le navigateur",
-          "token": "Coller un refresh_token"
-        }
-      },
-      "login": {
         "title": "Connexion Engie",
-        "description": "1. Ouvrez ce lien dans un navigateur et connectez-vous à votre compte Engie :\n\n{authorize_url}\n\n2. À la fin, le navigateur tente d'ouvrir une adresse `engie:/loginCallback?code=...` (elle peut afficher une erreur, c'est normal). Copiez cette adresse complète depuis la barre d'adresse et collez-la ci-dessous.",
-        "data": {
-          "redirect_url": "URL de redirection (engie:/loginCallback?code=...)"
-        }
+        "description": "Utilisez les identifiants de votre Espace Client Engie (ceux de l'application). Le mot de passe n'est pas conservé.",
+        "data": { "email": "E-mail", "password": "Mot de passe" }
       },
-      "token": {
-        "title": "Connexion par refresh_token",
-        "description": "Collez un refresh_token Engie valide (par exemple capturé depuis l'application).",
-        "data": {
-          "refresh_token": "refresh_token"
-        }
+      "reauth_confirm": {
+        "title": "Reconnexion Engie",
+        "description": "La session Engie a expiré. Reconnectez-vous.",
+        "data": { "email": "E-mail", "password": "Mot de passe" }
+      },
+      "code": {
+        "title": "Code de vérification",
+        "description": "Engie vient d'envoyer un code à {destination}. Saisissez-le ci-dessous.",
+        "data": { "code": "Code" }
       }
     },
     "error": {
-      "no_code": "Aucun paramètre `code` trouvé dans l'URL collée.",
-      "auth_failed": "Échec de l'authentification. Vérifiez le lien/jeton et réessayez."
+      "invalid_auth": "E-mail ou mot de passe incorrect.",
+      "invalid_code": "Code incorrect ou expiré.",
+      "locked_out": "Compte verrouillé après trop d'essais. Réessayez plus tard.",
+      "cannot_connect": "Impossible de joindre Engie.",
+      "unknown": "Erreur inattendue, voir les journaux."
     },
     "abort": {
-      "already_configured": "Un compte Engie est déjà configuré.",
-      "no_refresh_token": "Aucun refresh_token n'a été obtenu."
+      "already_configured": "Ce compte Engie est déjà configuré.",
+      "reauth_successful": "Reconnexion réussie.",
+      "token_failed": "Connexion acceptée par Engie, mais l'obtention du jeton a échoué. Voir les journaux."
     }
   },
   "entity": {
