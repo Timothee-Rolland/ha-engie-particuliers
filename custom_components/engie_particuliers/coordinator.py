@@ -108,13 +108,13 @@ def _rows_desc(histo: Any, key: str) -> list[dict[str, Any]]:
 def _last_month(histo: Any, key: str) -> dict[str, Any] | None:
     """Dernier mois TERMINÉ (le mois en cours, partiel, est ignoré).
 
-    Les dates sont au format ISO "2026-02-28T00:00:00Z" ; dateFin du mois en
-    cours est soit future, soit absente.
+    Le mois en cours a une dateFin au dernier relevé (ex. "2026-12-07"), donc
+    on compare le mois de dateDebut au mois courant.
     """
-    today = datetime.now().strftime("%Y-%m-%d")
+    current = datetime.now().strftime("%Y-%m")
     for row in _rows_desc(histo, key):
-        fin = str(row.get("dateFin") or "")[:10]
-        if fin and fin < today:
+        debut = str(row.get("dateDebut") or "")[:7]
+        if debut and debut < current:
             return row
     return None
 
