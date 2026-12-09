@@ -4,17 +4,32 @@
       "user": {
         "title": "Connexion Engie",
         "description": "Utilisez les identifiants de votre Espace Client Engie (ceux de l'application). Le mot de passe n'est pas conservé.",
-        "data": { "email": "E-mail", "password": "Mot de passe" }
+        "data": {
+          "email": "E-mail",
+          "password": "Mot de passe"
+        }
       },
       "reauth_confirm": {
         "title": "Reconnexion Engie",
         "description": "La session Engie a expiré. Reconnectez-vous.",
-        "data": { "email": "E-mail", "password": "Mot de passe" }
+        "data": {
+          "email": "E-mail",
+          "password": "Mot de passe"
+        }
       },
       "code": {
         "title": "Code de vérification",
         "description": "Engie vient d'envoyer un code à {destination}. Saisissez-le ci-dessous.",
-        "data": { "code": "Code" }
+        "data": {
+          "code": "Code"
+        }
+      },
+      "factor": {
+        "title": "Recevoir le code",
+        "description": "Engie demande un code de vérification. Comment voulez-vous le recevoir ?",
+        "data": {
+          "factor": "Moyen de réception"
+        }
       }
     },
     "error": {
@@ -32,12 +47,18 @@
   },
   "entity": {
     "sensor": {
-      "prix_kwh": { "name": "Prix du kWh" },
-      "prix_kwh_hp": { "name": "Prix du kWh (heures pleines)" },
-      "prix_kwh_hc": { "name": "Prix du kWh (heures creuses)" },
-      "abonnement": { "name": "Abonnement" },
-      "conso_elec_dernier_mois": { "name": "Consommation électrique (dernier mois)" },
-      "cout_elec_dernier_mois": { "name": "Coût électricité (dernier mois)" }
+      "prix_kwh": {
+        "name": "Prix du kWh"
+      },
+      "abonnement": {
+        "name": "Abonnement (dernier mois)"
+      },
+      "conso_elec_dernier_mois": {
+        "name": "Consommation électrique (dernier mois)"
+      },
+      "cout_elec_dernier_mois": {
+        "name": "Coût électricité (dernier mois)"
+      }
     }
   }
 }

@@ -48,6 +48,24 @@ class EngieMfaRequired(Exception):
 
 
 @dataclass
+class MfaFactor:
+    """Facteur de vérification proposé par Engie (SMS, e-mail...)."""
+
+    factor_type: str
+    verify_url: str
+    destination: str | None
+
+
+class EngieFactorChoice(Exception):
+    """Plusieurs moyens de recevoir le code : l'utilisateur doit choisir."""
+
+    def __init__(self, state_token: str, factors: list[MfaFactor]) -> None:
+        super().__init__("Choix du facteur MFA")
+        self.state_token = state_token
+        self.factors = factors
+
+
+@dataclass
 class LoginState:
     """État intermédiaire d'une connexion en cours (entre deux étapes du flow)."""
 
@@ -94,22 +112,14 @@ async def _handle_authn_response(
         return await _handle_authn_response(session, skipped)
 
     if status == "MFA_REQUIRED":
-        factors = data.get("_embedded", {}).get("factors", [])
-        factor = _pick_factor(factors)
-        if factor is None:
+        factors = _usable_factors(data.get("_embedded", {}).get("factors", []))
+        if not factors:
             raise EngieAuthError(
                 "Code de vérification requis, mais aucun facteur SMS/e-mail disponible."
             )
-        verify_url = factor["_links"]["verify"]["href"]
-        # Déclenche l'envoi du code
-        challenge = await _post(session, verify_url, {"stateToken": state_token})
-        new_state = challenge.get("stateToken", state_token)
-        profile = factor.get("profile", {})
-        destination = profile.get("phoneNumber") or profile.get("email")
-        raise EngieMfaRequired(
-            LoginState(new_state, verify_url, factor.get("factorType", "")),
-            destination,
-        )
+        if len(factors) > 1:
+            raise EngieFactorChoice(state_token, factors)
+        await async_send_code(session, state_token, factors[0])
 
     if status == "MFA_CHALLENGE":
         # Code envoyé mais pas encore validé (ou code faux) : on redemande.
@@ -124,14 +134,40 @@ async def _handle_authn_response(
     raise EngieAuthError(f"Statut de connexion inattendu: {status}")
 
 
-def _pick_factor(factors: list[dict[str, Any]]) -> dict[str, Any] | None:
+async def async_send_code(
+    session: aiohttp.ClientSession, state_token: str, factor: MfaFactor
+) -> None:
+    """Demande à Engie d'envoyer le code via le facteur choisi.
+
+    Lève toujours EngieMfaRequired (le code doit ensuite être saisi).
+    """
+    challenge = await _post(session, factor.verify_url, {"stateToken": state_token})
+    raise EngieMfaRequired(
+        LoginState(
+            challenge.get("stateToken", state_token),
+            factor.verify_url,
+            factor.factor_type,
+        ),
+        factor.destination,
+    )
+
+
+def _usable_factors(factors: list[dict[str, Any]]) -> list[MfaFactor]:
+    """Facteurs utilisables, dans l'ordre SMS, e-mail, appel."""
+    result: list[MfaFactor] = []
     for wanted in ("sms", "email", "call"):
         for factor in factors:
-            if factor.get("factorType") == wanted and factor.get("_links", {}).get(
-                "verify"
-            ):
-                return factor
-    return None
+            verify = factor.get("_links", {}).get("verify", {}).get("href")
+            if factor.get("factorType") == wanted and verify:
+                profile = factor.get("profile", {})
+                result.append(
+                    MfaFactor(
+                        wanted,
+                        verify,
+                        profile.get("phoneNumber") or profile.get("email"),
+                    )
+                )
+    return result
 
 
 async def async_exchange_session_token(

@@ -2,42 +2,63 @@
   "config": {
     "step": {
       "user": {
-        "title": "Connexion Engie",
-        "description": "Utilisez les identifiants de votre Espace Client Engie (ceux de l'application). Le mot de passe n'est pas conservé.",
-        "data": { "email": "E-mail", "password": "Mot de passe" }
+        "title": "Engie sign-in",
+        "description": "Use your Engie customer account credentials (same as the app). The password is not stored.",
+        "data": {
+          "email": "Email",
+          "password": "Password"
+        }
       },
       "reauth_confirm": {
-        "title": "Reconnexion Engie",
-        "description": "La session Engie a expiré. Reconnectez-vous.",
-        "data": { "email": "E-mail", "password": "Mot de passe" }
+        "title": "Engie re-authentication",
+        "description": "The Engie session expired. Please sign in again.",
+        "data": {
+          "email": "Email",
+          "password": "Password"
+        }
       },
       "code": {
-        "title": "Code de vérification",
-        "description": "Engie vient d'envoyer un code à {destination}. Saisissez-le ci-dessous.",
-        "data": { "code": "Code" }
+        "title": "Verification code",
+        "description": "Engie just sent a code to {destination}. Enter it below.",
+        "data": {
+          "code": "Code"
+        }
+      },
+      "factor": {
+        "title": "Receive the code",
+        "description": "Engie requires a verification code. How do you want to receive it?",
+        "data": {
+          "factor": "Delivery method"
+        }
       }
     },
     "error": {
-      "invalid_auth": "E-mail ou mot de passe incorrect.",
-      "invalid_code": "Code incorrect ou expiré.",
-      "locked_out": "Compte verrouillé après trop d'essais. Réessayez plus tard.",
-      "cannot_connect": "Impossible de joindre Engie.",
-      "unknown": "Erreur inattendue, voir les journaux."
+      "invalid_auth": "Wrong email or password.",
+      "invalid_code": "Wrong or expired code.",
+      "locked_out": "Account locked after too many attempts. Try again later.",
+      "cannot_connect": "Cannot reach Engie.",
+      "unknown": "Unexpected error, see logs."
     },
     "abort": {
-      "already_configured": "Ce compte Engie est déjà configuré.",
-      "reauth_successful": "Reconnexion réussie.",
-      "token_failed": "Connexion acceptée par Engie, mais l'obtention du jeton a échoué. Voir les journaux."
+      "already_configured": "This Engie account is already configured.",
+      "reauth_successful": "Re-authentication successful.",
+      "token_failed": "Engie accepted the sign-in but getting the token failed. See logs."
     }
   },
   "entity": {
     "sensor": {
-      "prix_kwh": { "name": "Prix du kWh" },
-      "prix_kwh_hp": { "name": "Prix du kWh (heures pleines)" },
-      "prix_kwh_hc": { "name": "Prix du kWh (heures creuses)" },
-      "abonnement": { "name": "Abonnement" },
-      "conso_elec_dernier_mois": { "name": "Consommation électrique (dernier mois)" },
-      "cout_elec_dernier_mois": { "name": "Coût électricité (dernier mois)" }
+      "prix_kwh": {
+        "name": "Price per kWh"
+      },
+      "abonnement": {
+        "name": "Subscription (last month)"
+      },
+      "conso_elec_dernier_mois": {
+        "name": "Electricity consumption (last month)"
+      },
+      "cout_elec_dernier_mois": {
+        "name": "Electricity cost (last month)"
+      }
     }
   }
 }

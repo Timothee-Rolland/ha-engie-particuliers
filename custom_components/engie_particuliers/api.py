@@ -19,6 +19,8 @@ import aiohttp
 from .const import (
     API_BASE_URL,
     DEMANDEUR,
+    EP_CREATION_COOKIE,
+    EP_ECO_GESTES,
     EP_HISTO_ELEC_MOIS,
     EP_HISTO_GAZ_MOIS,
     EP_INFO_CONTRATS,
@@ -42,6 +44,10 @@ class EngieAuthError(Exception):
 
 class EngieApiError(Exception):
     """Erreur d'appel API de données."""
+
+
+class EngieConnectionError(Exception):
+    """Engie injoignable (réseau, DNS, délai) : à réessayer plus tard."""
 
 
 async def async_discover_endpoints(session: aiohttp.ClientSession) -> tuple[str, str]:
@@ -119,6 +125,18 @@ class EngieApiClient:
         self._refresh_token = refresh_token
         self._access_token = access_token
         self._token_url: str | None = None
+        # Cookies, comme l'EngieCookieJar de l'app : le back lit le jeton dans
+        # le cookie "access_token", plus les cookies posés par le serveur
+        # (ClientIDCookie, secureAPI*) et le contrat sélectionné (Cel_*).
+        self._server_cookies: dict[str, str] = {}
+        self._contract_cookies: dict[str, str] = {}
+        self._client_id_ok = False
+
+    def select_contract(self, ref_bp: str, numero_cc: str, id_personne: str | None) -> None:
+        """Équivalent de la sélection du contrat dans l'app (cookies Cel_*)."""
+        self._contract_cookies = {"Cel_Cc": numero_cc, "Cel_Bp": ref_bp}
+        if id_personne:
+            self._contract_cookies["idPersonne"] = id_personne
 
     @property
     def refresh_token(self) -> str | None:
@@ -161,11 +179,13 @@ class EngieApiClient:
                 self._token_url, data=data, headers=headers
             ) as resp:
                 body = await resp.text()
+                if resp.status >= 500:
+                    raise EngieConnectionError(f"Token endpoint HTTP {resp.status}")
                 if resp.status != 200:
                     raise EngieAuthError(f"Token endpoint HTTP {resp.status}: {body[:300]}")
                 payload = await _safe_json(resp, body)
-        except aiohttp.ClientError as err:
-            raise EngieAuthError(f"Erreur réseau token: {err}") from err
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise EngieConnectionError(f"Erreur réseau token: {err}") from err
 
         self._access_token = payload.get("access_token")
         # Okta renvoie parfois un nouveau refresh_token à chaque refresh (rotation).
@@ -182,7 +202,12 @@ class EngieApiClient:
             demandeur = "ECARE4ERL-ANDROID"
         elif "digital-common-ws/api-management" in path:
             demandeur = "PARTICULIERS_ANDROID"
+        cookies = dict(self._server_cookies)
+        if self._access_token:
+            cookies["access_token"] = self._access_token
+        cookies.update(self._contract_cookies)
         return {
+            "Cookie": "; ".join(f"{k}={v}" for k, v in cookies.items()),
             "Authorization": f"Bearer {self._access_token}",
             "Content-Type": "application/json",
             "Accept": "*/*",
@@ -191,27 +216,65 @@ class EngieApiClient:
             "demandeur": demandeur,
         }
 
+    def _store_cookies(self, resp: aiohttp.ClientResponse) -> None:
+        for name, morsel in resp.cookies.items():
+            if morsel.value:
+                self._server_cookies[name] = morsel.value
+
+    async def ensure_client_id(self) -> None:
+        """POST creation-cookie (ClientIDCookie), fait par l'app au démarrage."""
+        if self._client_id_ok:
+            return
+        try:
+            async with self._session.post(
+                f"{API_BASE_URL}{EP_CREATION_COOKIE}",
+                headers=self._data_headers(EP_CREATION_COOKIE),
+            ) as resp:
+                self._store_cookies(resp)
+                body = await resp.text()
+                if resp.status >= 400:
+                    _LOGGER.debug("creation-cookie HTTP %s: %s", resp.status, body[:200])
+                else:
+                    self._client_id_ok = True
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise EngieConnectionError(f"Erreur réseau creation-cookie: {err}") from err
+
     async def _get(
         self, path: str, params: dict[str, Any] | None = None, _retry: bool = True
     ) -> Any:
         """GET authentifié avec refresh automatique sur 401."""
         if not self._access_token:
             await self.refresh()
+        await self.ensure_client_id()
         url = f"{API_BASE_URL}{path}"
         try:
             async with self._session.get(
                 url, params=params, headers=self._data_headers(path)
             ) as resp:
+                self._store_cookies(resp)
                 body = await resp.text()
                 if resp.status == 401 and _retry:
-                    _LOGGER.debug("401 sur %s, refresh et nouvel essai", path)
+                    _LOGGER.debug("401 sur %s (%s), refresh et nouvel essai", path, body[:200])
                     await self.refresh()
+                    self._client_id_ok = False
+                    await self.ensure_client_id()
                     return await self._get(path, params, _retry=False)
+                if resp.status in (401, 403):
+                    raise EngieAuthError(f"GET {path} HTTP {resp.status}: {body[:300]}")
+                if resp.status >= 500:
+                    raise EngieConnectionError(f"GET {path} HTTP {resp.status}")
                 if resp.status >= 400:
                     raise EngieApiError(f"GET {path} HTTP {resp.status}: {body[:300]}")
                 return await _safe_json(resp, body)
-        except aiohttp.ClientError as err:
-            raise EngieApiError(f"Erreur réseau {path}: {err}") from err
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise EngieConnectionError(f"Erreur réseau {path}: {err}") from err
+
+    async def get_eco_gestes(self, ref_bp: str, compte_contrat: str, id_personne: str) -> Any:
+        """Calculateur de conso : contient prixKwh (prix du kWh du contrat)."""
+        return await self._get(
+            EP_ECO_GESTES,
+            {"refBP": ref_bp, "compteContrat": compte_contrat, "idPersonne": id_personne},
+        )
 
     async def get_info_users(self) -> Any:
         """Infos utilisateur (bootstrap) : contient refBP et compteContrat."""

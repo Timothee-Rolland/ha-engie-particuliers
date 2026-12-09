@@ -39,22 +39,6 @@ SENSORS: tuple[EngieSensorDescription, ...] = (
         value_fn=lambda d: d.get("prix_kwh"),
     ),
     EngieSensorDescription(
-        key="prix_kwh_hp",
-        translation_key="prix_kwh_hp",
-        native_unit_of_measurement="€/kWh",
-        icon="mdi:cash",
-        suggested_display_precision=5,
-        value_fn=lambda d: d.get("prix_kwh_hp"),
-    ),
-    EngieSensorDescription(
-        key="prix_kwh_hc",
-        translation_key="prix_kwh_hc",
-        native_unit_of_measurement="€/kWh",
-        icon="mdi:cash",
-        suggested_display_precision=5,
-        value_fn=lambda d: d.get("prix_kwh_hc"),
-    ),
-    EngieSensorDescription(
         key="abonnement",
         translation_key="abonnement",
         native_unit_of_measurement="€",

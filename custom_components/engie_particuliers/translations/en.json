@@ -4,17 +4,32 @@
       "user": {
         "title": "Engie sign-in",
         "description": "Use your Engie customer account credentials (same as the app). The password is not stored.",
-        "data": { "email": "Email", "password": "Password" }
+        "data": {
+          "email": "Email",
+          "password": "Password"
+        }
       },
       "reauth_confirm": {
         "title": "Engie re-authentication",
         "description": "The Engie session expired. Please sign in again.",
-        "data": { "email": "Email", "password": "Password" }
+        "data": {
+          "email": "Email",
+          "password": "Password"
+        }
       },
       "code": {
         "title": "Verification code",
         "description": "Engie just sent a code to {destination}. Enter it below.",
-        "data": { "code": "Code" }
+        "data": {
+          "code": "Code"
+        }
+      },
+      "factor": {
+        "title": "Receive the code",
+        "description": "Engie requires a verification code. How do you want to receive it?",
+        "data": {
+          "factor": "Delivery method"
+        }
       }
     },
     "error": {
@@ -32,12 +47,18 @@
   },
   "entity": {
     "sensor": {
-      "prix_kwh": { "name": "Price per kWh" },
-      "prix_kwh_hp": { "name": "Price per kWh (peak)" },
-      "prix_kwh_hc": { "name": "Price per kWh (off-peak)" },
-      "abonnement": { "name": "Subscription" },
-      "conso_elec_dernier_mois": { "name": "Electricity consumption (last month)" },
-      "cout_elec_dernier_mois": { "name": "Electricity cost (last month)" }
+      "prix_kwh": {
+        "name": "Price per kWh"
+      },
+      "abonnement": {
+        "name": "Subscription (last month)"
+      },
+      "conso_elec_dernier_mois": {
+        "name": "Electricity consumption (last month)"
+      },
+      "cout_elec_dernier_mois": {
+        "name": "Electricity cost (last month)"
+      }
     }
   }
 }

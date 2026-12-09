@@ -12,8 +12,7 @@ l'API mobile officielle de l'application Engie.
 ## Ce que ça expose
 
 - `sensor.prix_du_kwh` — prix du kWh (TTC) de votre offre
-- `sensor.prix_du_kwh_heures_pleines` / `..._heures_creuses` (si applicable)
-- `sensor.abonnement` — montant de l'abonnement
+- `sensor.abonnement_dernier_mois` — abonnement TTC facturé sur le dernier mois
 - `sensor.consommation_electrique_dernier_mois` (kWh)
 - `sensor.cout_electricite_dernier_mois` (€)
 
@@ -39,8 +38,8 @@ Copiez `custom_components/engie_particuliers/` dans le dossier
 Particuliers**, puis saisissez l'**e-mail** et le **mot de passe** de votre
 Espace Client Engie (les mêmes que dans l'application).
 
-Si Engie envoie un **code de vérification** (SMS ou e-mail), l'intégration le
-demande dans une seconde étape.
+Si Engie demande un **code de vérification**, vous choisissez de le recevoir
+par **SMS ou par e-mail**, puis vous le saisissez dans l'étape suivante.
 
 Le mot de passe n'est **pas** conservé : l'intégration garde uniquement le
 `refresh_token` OAuth et rafraîchit l'accès toute seule. Si la session finit

@@ -18,11 +18,20 @@ from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 
 from .api import EngieAuthError
+from homeassistant.helpers.selector import (
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
+)
+
 from .auth import (
+    EngieFactorChoice,
     EngieMfaRequired,
     LoginState,
+    MfaFactor,
     async_authn,
     async_exchange_session_token,
+    async_send_code,
     async_verify_mfa,
 )
 from .const import CONF_REFRESH_TOKEN, DOMAIN
@@ -44,6 +53,9 @@ class EngieConfigFlow(ConfigFlow, domain=DOMAIN):
         self._session: aiohttp.ClientSession | None = None
         self._login_state: LoginState | None = None
         self._email: str | None = None
+        self._state_token: str | None = None
+        self._factors: list[MfaFactor] = []
+        self._destination: str | None = None
 
     def _login_session(self) -> aiohttp.ClientSession:
         # Session dédiée avec son propre cookie jar (redirections Okta).
@@ -63,11 +75,14 @@ class EngieConfigFlow(ConfigFlow, domain=DOMAIN):
                     self._login_session(), self._email, user_input[CONF_PASSWORD]
                 )
                 return await self._finish(session_token)
+            except EngieFactorChoice as choice:
+                self._state_token = choice.state_token
+                self._factors = choice.factors
+                return await self.async_step_factor()
             except EngieMfaRequired as mfa:
                 self._login_state = mfa.state
-                return await self.async_step_code(
-                    destination=mfa.destination
-                )
+                self._destination = mfa.destination
+                return await self.async_step_code()
             except EngieAuthError as err:
                 _LOGGER.warning("Connexion Engie refusée: %s", err)
                 errors["base"] = _error_key(err)
@@ -82,10 +97,46 @@ class EngieConfigFlow(ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
+    async def async_step_factor(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Choix du moyen de recevoir le code : SMS ou e-mail."""
+        errors: dict[str, str] = {}
+        if user_input is not None and self._state_token:
+            factor = next(
+                (f for f in self._factors if f.factor_type == user_input["factor"]),
+                self._factors[0],
+            )
+            try:
+                await async_send_code(self._login_session(), self._state_token, factor)
+            except EngieMfaRequired as mfa:
+                self._login_state = mfa.state
+                self._destination = mfa.destination
+                return await self.async_step_code()
+            except EngieAuthError as err:
+                _LOGGER.warning("Envoi du code Engie impossible: %s", err)
+                errors["base"] = _error_key(err)
+
+        labels = {"sms": "SMS", "email": "E-mail", "call": "Appel vocal"}
+        options = [
+            {
+                "value": f.factor_type,
+                "label": labels.get(f.factor_type, f.factor_type)
+                + (f" ({f.destination})" if f.destination else ""),
+            }
+            for f in self._factors
+        ]
+        schema = vol.Schema(
+            {
+                vol.Required("factor", default=options[0]["value"]): SelectSelector(
+                    SelectSelectorConfig(options=options, mode=SelectSelectorMode.LIST)
+                )
+            }
+        )
+        return self.async_show_form(step_id="factor", data_schema=schema, errors=errors)
+
     async def async_step_code(
-        self,
-        user_input: dict[str, Any] | None = None,
-        destination: str | None = None,
+        self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Saisie du code de vérification envoyé par Engie."""
         errors: dict[str, str] = {}
@@ -98,6 +149,10 @@ class EngieConfigFlow(ConfigFlow, domain=DOMAIN):
             except EngieMfaRequired as mfa:
                 self._login_state = mfa.state
                 errors["base"] = "invalid_code"
+            except EngieFactorChoice as choice:
+                self._state_token = choice.state_token
+                self._factors = choice.factors
+                return await self.async_step_factor()
             except EngieAuthError as err:
                 _LOGGER.warning("Code Engie refusé: %s", err)
                 errors["base"] = "invalid_code"
@@ -105,7 +160,9 @@ class EngieConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="code",
             data_schema=CODE_SCHEMA,
-            description_placeholders={"destination": destination or "votre téléphone ou e-mail"},
+            description_placeholders={
+                "destination": self._destination or "votre téléphone ou e-mail"
+            },
             errors=errors,
         )
 
