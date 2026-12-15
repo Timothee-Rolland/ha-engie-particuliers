@@ -61,10 +61,10 @@ Comment ça marche : même parcours que l'app (API d'authentification Okta
 
 ## Statut
 
-Version `0.2.0` (connexion e-mail + mot de passe). Le flux d'authentification et les routes sont
-confirmés par le reverse de l'app ; **la forme exacte des réponses JSON reste à
-valider** sur un vrai compte (le parsing est volontairement souple et les
-réponses brutes sont accessibles pour ajuster). Retours bienvenus.
+Version `0.5.1`, testée sur un vrai compte ENGIE (électricité). Les formats de
+réponse de l'API sont validés pour l'électricité ; le gaz suit la même structure
+(`historiquesGaz`) mais n'a pas encore été vérifié sur un compte réel. Retours
+bienvenus via les issues.
 
 ## Sécurité
 
